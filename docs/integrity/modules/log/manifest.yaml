@@ -1,0 +1,8 @@
+id: log
+purpose: Write structured operational events with bounded metadata fields.
+owns:
+  - src/modules/log/
+depends_on: []
+promises:
+  - SAFE-1
+  - P9.3

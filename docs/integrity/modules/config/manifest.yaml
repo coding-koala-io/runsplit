@@ -1,0 +1,8 @@
+id: config
+purpose: Read and validate TraceGate settings from the environment.
+owns:
+  - src/modules/config/
+depends_on: []
+promises:
+  - CONTACT-1
+  - P8

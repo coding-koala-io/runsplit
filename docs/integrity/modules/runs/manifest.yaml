@@ -1,0 +1,22 @@
+id: runs
+purpose: Create suites, ingest runs, recompute views, record usage and serve the gate CLI.
+owns:
+  - src/modules/runs/
+  - src/gate.ts
+depends_on:
+  - config
+  - copy
+  - core
+  - log
+  - store
+promises:
+  - P1
+  - P2
+  - P3
+  - P4
+  - P5
+  - P7
+  - P9
+# Open questions for the product requirements:
+# P4.8: Keep each run's original comparison reference. If it is deleted, retain the stored first difference.
+# P2.3: Use exit 2 whenever no run is saved. P2.3 explicitly names unreadable files.

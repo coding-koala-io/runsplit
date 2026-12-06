@@ -1,0 +1,2 @@
+{"tool":"Bash","args":{"command":"bun test"},"status":"ok","exit_code":0}
+{"tool":"Bash","args":{"command":"bun run lint"},"status":"ok","exit_code":1}

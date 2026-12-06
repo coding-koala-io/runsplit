@@ -1,0 +1,10 @@
+id: bundle
+purpose: Package the golden trace, policy, diff report and offline CI script.
+owns:
+  - src/modules/bundle/
+depends_on:
+  - core
+  - copy
+promises:
+  - P6
+# The report compares against the suite's current golden run so it uses the same reference as the script.

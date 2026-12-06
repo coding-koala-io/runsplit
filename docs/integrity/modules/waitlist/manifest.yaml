@@ -1,0 +1,15 @@
+id: waitlist
+purpose: Provide operator commands for waitlist removal and usage counts.
+owns:
+  - src/modules/waitlist/
+  - src/waitlist-remove.ts
+  - src/stats.ts
+depends_on:
+  - config
+  - copy
+  - log
+  - store
+promises:
+  - P8
+  - P9
+  - SAFE-1

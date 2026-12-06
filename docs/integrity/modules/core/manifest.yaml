@@ -1,0 +1,12 @@
+id: core
+purpose: Own the shared trace types, redaction, step classification, argument normalisation and Sydney time formatting.
+owns:
+  - src/modules/core/
+depends_on:
+  - copy
+promises:
+  - P3
+  - P4.1
+  - P4.2
+  - P4.3
+  - P6.6

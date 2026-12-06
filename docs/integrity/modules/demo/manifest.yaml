@@ -1,0 +1,14 @@
+id: demo
+purpose: Seed the first-start demo and derive the front-page strip from its traces.
+owns:
+  - src/modules/demo/
+depends_on:
+  - core
+  - runs
+  - store
+  - web
+promises:
+  - P7
+# Open question for requirements section 5:
+# It lists demo-golden and demo-regressed as fixtures. They live in src/modules/demo/
+# because the app needs them at runtime, and tests read them from that directory.

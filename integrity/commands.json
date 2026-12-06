@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "runtimes": {
+    ".ts": "bun"
+  },
+  "prepare": {
+    "timeoutMs": 600000
+  },
+  "checks": {
+    "timeoutMs": 300000
+  },
+  "tests": {
+    "quickTimeoutMs": 300000,
+    "fullTimeoutMs": 900000
+  },
+  "env": {
+    "prepare/10-install.ts": ["BUN_INSTALL_CACHE_DIR"],
+    "tests.ts": ["TRACEGATE_TEST_DATABASE_URL"]
+  }
+}

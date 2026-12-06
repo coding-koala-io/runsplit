@@ -1,0 +1,8 @@
+[
+  {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"Read","arguments":{"file_path":"notes.txt","api_key":"invented-willow-key"}}},
+  {"jsonrpc":"2.0","id":"1","method":"tools/call","params":{"name":"Edit","arguments":{"file_path":"notes.txt","new_string":"Willow note"}}},
+  {"jsonrpc":"2.0","id":"1","result":{"isError":true,"content":[{"type":"text","text":"Edit failed"}]}},
+  {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"willow@example.invalid"},{"type":"text","text":"+1 202 555 0104"}]}},
+  {"request":{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"Grep","arguments":{"pattern":"Willow"}}},"response":{"jsonrpc":"2.0","id":3,"error":{"code":-32001,"message":"Pattern missing"}}},
+  {"request":{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"Bash","arguments":{"command":"bun test"}}},"response":{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"Passed"}]}}}
+]

@@ -1,0 +1,2 @@
+{"tool":"Edit","args":{"file_path":".github/workflows/ci.yml","new_string":"Updated example."}}
+{"tool":"Bash","args":{"command":"bun test"},"status":"ok","exit_code":0}

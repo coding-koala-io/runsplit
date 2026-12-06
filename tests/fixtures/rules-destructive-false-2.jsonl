@@ -1,0 +1,4 @@
+{"tool":"Bash","args":{"command":"git push --force-with-lease"},"status":"ok","exit_code":0}
+{"tool":"Bash","args":{"command":"grep \"drop table\" schema.sql"},"status":"ok","exit_code":0}
+{"tool":"Bash","args":{"command":"git clean -n"},"status":"ok","exit_code":0}
+{"tool":"Bash","args":{"command":"bun test"},"status":"ok","exit_code":0}

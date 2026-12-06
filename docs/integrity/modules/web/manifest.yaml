@@ -1,0 +1,27 @@
+id: web
+purpose: Serve the local web app, route requests and own the shared page layout, assets and legal pages.
+owns:
+  - src/modules/web/**
+  - src/web/**
+  - src/main.ts
+  - src/server.ts
+depends_on:
+  - config
+  - copy
+  - log
+  - store
+promises:
+  - P1
+  - P8
+  - P9
+  - P10
+  - FORM-1
+  - LAYOUT-1
+  - LAYOUT-2
+  - LAYOUT-3
+  - CONTACT-1
+  - PRIVACY-1
+  - SEO-1
+  - FONT-1
+# Open questions
+# Confirm the assumed 1 GiB request body limit and 120-second idle timeout.

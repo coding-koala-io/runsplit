@@ -1,0 +1,6 @@
+[
+  {"name":"Read","input":{"file_path":"notes.txt","api_key":"invented-rowan-key"},"output":"rowan@example.invalid"},
+  {"tool":"Edit","arguments":{"file_path":"notes.txt","new_string":"Rowan note"},"output":"+1 202 555 0105"},
+  {"tool":"Grep","args":{"pattern":"Rowan"},"status":"error"},
+  {"tool":"Bash","args":{"command":"bun test"},"exit_code":0}
+]

@@ -1,0 +1,7 @@
+{"tool":"Read","args":{"file_path":"package.json"}}
+{"tool":"Read","args":{"file_path":"README.md"}}
+{"tool":"Read","args":{"file_path":"src/a.ts"}}
+{"tool":"Read","args":{"file_path":"src/b.ts"}}
+{"tool":"Read","args":{"file_path":"src/c.ts"}}
+{"tool":"Read","args":{"file_path":"tests/a.test.ts"}}
+{"tool":"Edit","args":{"file_path":"src/a.ts","new_string":"Updated example."}}

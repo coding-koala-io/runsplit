@@ -1,0 +1,13 @@
+{
+  "resourceSpans": [{
+    "scopeSpans": [{
+      "spans": [
+        {"name":"edit span","startTimeUnixNano":"1740000000000000002","endTimeUnixNano":"1740000000002000002","status":{"code":2},"attributes":[{"key":"tool.name","value":{"stringValue":"Edit"}},{"key":"tool.arguments","value":{"stringValue":"{\"file_path\":\"notes.txt\",\"new_string\":\"Alder note\"}"}}]},
+        {"name":"read span","startTimeUnixNano":"1740000000000000001","endTimeUnixNano":"1740000000000000006","attributes":[{"key":"gen_ai.tool.name","value":{"stringValue":"Read"}},{"key":"gen_ai.tool.call.arguments","value":{"stringValue":"{\"file_path\":\"notes.txt\",\"api_key\":\"invented-alder-key\"}"}},{"key":"gen_ai.tool.call.result","value":{"stringValue":"alder@example.invalid\n+1 202 555 0103"}}]},
+        {"name":"grep span","startTimeUnixNano":"1740000000000000003","attributes":[{"key":"tool.name","value":{"stringValue":"Grep"}},{"key":"tool.arguments","value":{"stringValue":"{\"pattern\":\"Alder\"}"}}]},
+        {"name":"shell span","startTimeUnixNano":"1740000000000000004","attributes":[{"key":"tool.name","value":{"stringValue":"Bash"}},{"key":"tool.arguments","value":{"stringValue":"{\"command\":\"bun test\"}"}}]},
+        {"name":"session span","startTimeUnixNano":"1740000000000000000","attributes":[]}
+      ]
+    }]
+  }]
+}

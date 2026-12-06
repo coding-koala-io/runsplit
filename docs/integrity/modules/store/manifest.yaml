@@ -1,0 +1,13 @@
+id: store
+purpose: Own the PostgreSQL schema, migrations, queries and transactions.
+owns:
+  - src/modules/store/
+depends_on:
+  - core
+promises:
+  - P1
+  - P2
+  - P4
+  - P5
+  - P8
+  - P9

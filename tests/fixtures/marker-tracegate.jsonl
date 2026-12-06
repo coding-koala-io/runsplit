@@ -1,0 +1,4 @@
+{"tool":"Read","args":{"file_path":"notes.txt","api_key":"invented-hazel-key"},"output":"hazel@example.invalid","cwd":"/work/hazel-notes"}
+{"tool":"Edit","args":{"file_path":"notes.txt","new_string":"Hazel note"},"output":"+1 202 555 0102"}
+{"tool":"Grep","args":{"pattern":"Hazel"},"status":"error"}
+{"tool":"Bash","args":{"command":"bun test"},"status":"ok","exit_code":0,"tokens":7,"duration_ms":12}

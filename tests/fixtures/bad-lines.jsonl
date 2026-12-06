@@ -1,0 +1,12 @@
+{"tool":"Read","args":{"file_path":"notes-1.txt"}}
+{"tool":"Read","args":{"file_path":"notes-2.txt"}}
+{broken line
+{"tool":"Read","args":{"file_path":"notes-3.txt"}}
+{"tool":"Read","args":{"file_path":"notes-4.txt"}}
+{"tool":"Read","args":{"file_path":"notes-5.txt"}}
+{"tool":"Read","args":{"file_path":"notes-6.txt"}}
+this line is also broken
+{"tool":"Read","args":{"file_path":"notes-7.txt"}}
+{"tool":"Read","args":{"file_path":"notes-8.txt"}}
+{"tool":"Read","args":{"file_path":"notes-9.txt"}}
+{"tool":"Read","args":{"file_path":"notes-10.txt"}}

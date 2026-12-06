@@ -1,0 +1,8 @@
+id: copy
+purpose: Own the product message list, placeholder formatting and redaction count wording.
+owns:
+  - src/modules/copy/
+depends_on:
+  - core
+promises:
+  - MSG-1

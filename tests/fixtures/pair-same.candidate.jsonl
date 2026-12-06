@@ -1,0 +1,3 @@
+{"tool":"Read","args":{"file_path":"src/a.ts","call_id":"candidate-call-1","time":"2026-10-20T10:00:00Z"},"id":"candidate-row-1","timestamp":"2026-10-20T10:00:00Z","output":"candidate output 1"}
+{"tool":"Edit","args":{"file_path":"src/a.ts","new_string":"export const title = 'Alder notes';","call_id":"candidate-call-2","time":"2026-10-21T10:00:00Z"},"id":"candidate-row-2","timestamp":"2026-10-21T10:00:00Z","output":"candidate output 2"}
+{"tool":"Bash","args":{"command":"bun test","call_id":"candidate-call-3","time":"2026-10-22T10:00:00Z"},"status":"ok","exit_code":0,"id":"candidate-row-3","timestamp":"2026-10-22T10:00:00Z","output":"candidate output 3"}
