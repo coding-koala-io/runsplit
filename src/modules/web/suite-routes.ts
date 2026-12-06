@@ -246,12 +246,10 @@ const postRun: Route['handle'] = async (req, ctx, { slug }) => {
   const serverError = outcome.edgeCase === 'server-error';
   const labelError = outcome.edgeCase === 'label-too-long';
   const parseError = !serverError && !labelError;
-  const errors: FieldErrors = { trace_text: outcome.message };
-  if (labelError) errors.label = outcome.message;
-  if (parseError && fromFile) errors.trace_file = outcome.message;
+  const field = labelError ? 'label' : parseError && fromFile ? 'trace_file' : 'trace_text';
   return suitePage(ctx, slug, {
     status: serverError ? 500 : 422,
-    errors, run: { ...run, pasteInvalid: parseError && !fromFile },
+    errors: { [field]: outcome.message }, run: { ...run, pasteInvalid: parseError && field === 'trace_text' },
   });
 };
 

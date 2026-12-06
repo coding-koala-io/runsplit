@@ -171,21 +171,35 @@ test('shows an empty-upload error at the top and by the paste field, keeping bot
   expect(document.querySelectorAll('button[type="submit"][disabled]')).toHaveLength(0);
 });
 
-test('associates a rejected upload with the file picker and keeps the paste and its message', async () => {
-  const file = new File(['bad JSON'], 'malformed.jsonl');
+test('shows a rejected upload once by the file picker and keeps the pasted text', async () => {
+  const file = new File([fixtureText('unknown.json')], 'unknown.json');
   const response = await app.fetch(runRequest(trace, 'Trial', file));
   expect(response.status).toBe(422);
   const { document } = parseHTML(await response.text());
   const picker = document.querySelector('#trace_file');
-  const message = `Error: ${say('not-json', { n: 1 })} ${say('unknown-format')}`;
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe(say('form-error-summary'));
+  const message = `Error: ${say('unknown-format')}`;
+  expect([...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toEqual([say('form-error-summary')]);
+  expect([...document.querySelectorAll('.field-error')].map((node) => node.id)).toEqual(['trace_file-error']);
   expect(picker?.getAttribute('aria-invalid')).toBe('true');
   expect(picker?.getAttribute('aria-describedby')).toBe('trace_file-error');
   expect(picker?.nextElementSibling?.id).toBe('trace_file-error');
   expect(picker?.nextElementSibling?.textContent).toBe(message);
-  expect(document.querySelector('#trace_text-error')?.textContent).toBe(message);
   expect(document.querySelector('#trace_text')?.hasAttribute('aria-invalid')).toBe(false);
   expect(textareaText(document, '#trace_text')).toBe(trace.replace(/\r\n?/g, '\n'));
+  expect(document.querySelector('#label')?.getAttribute('value')).toBe('Trial');
+});
+
+test('shows a bad paste once by the trace box and keeps both entries', async () => {
+  const text = 'bad JSON';
+  const response = await app.fetch(runRequest(text, 'Trial'));
+  expect(response.status).toBe(422);
+  const { document } = parseHTML(await response.text());
+  expect([...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toEqual([say('form-error-summary')]);
+  expect([...document.querySelectorAll('.field-error')].map((node) => node.id)).toEqual(['trace_text-error']);
+  expect(document.querySelector('#trace_text-error')?.textContent).toBe(`Error: ${say('not-json', { n: 1 })} ${say('unknown-format')}`);
+  expect(document.querySelector('#trace_text')?.getAttribute('aria-describedby')).toBe('trace_text-error');
+  expect(document.querySelector('#trace_text')?.getAttribute('aria-invalid')).toBe('true');
+  expect(textareaText(document, '#trace_text')).toBe(text);
   expect(document.querySelector('#label')?.getAttribute('value')).toBe('Trial');
 });
 
@@ -197,15 +211,14 @@ test.each([['pasted trace', false], ['uploaded trace', true]] as const)('marks o
   const { document } = parseHTML(await response.text());
   const input = document.querySelector('#label');
   const message = `Error: ${say('label-too-long')}`;
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe(say('form-error-summary'));
+  expect([...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toEqual([say('form-error-summary')]);
+  expect([...document.querySelectorAll('.field-error')].map((node) => node.id)).toEqual(['label-error']);
   expect(input?.getAttribute('aria-invalid')).toBe('true');
   expect(input?.getAttribute('aria-describedby')).toBe('label-error');
   expect(input?.nextElementSibling?.id).toBe('label-error');
   expect(input?.nextElementSibling?.textContent).toBe(message);
-  expect(document.querySelector('#trace_text-error')?.textContent).toBe(message);
   expect(document.querySelector('#trace_text')?.hasAttribute('aria-invalid')).toBe(false);
   expect(document.querySelector('#trace_file')?.hasAttribute('aria-invalid')).toBe(false);
-  expect(document.querySelector('#trace_file-error')).toBeNull();
   expect(textareaText(document, '#trace_text')).toBe(trace.replace(/\r\n?/g, '\n'));
   expect(input?.getAttribute('value')).toBe(label);
 });
@@ -217,6 +230,8 @@ test('returns a retryable form on a server error and the 503 page on a database 
   const serverError = await failing(new Error('Private detail')).fetch(runRequest(trace, 'Trial'));
   expect(serverError.status).toBe(500);
   const { document } = parseHTML(await serverError.text());
+  expect([...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).toEqual([say('form-error-summary')]);
+  expect([...document.querySelectorAll('.field-error')].map((node) => node.id)).toEqual(['trace_text-error']);
   expect(document.querySelector('#trace_text-error')?.textContent).toBe(`Error: ${say('server-error')}`);
   expect(document.querySelector('#trace_text')?.hasAttribute('aria-invalid')).toBe(false);
   expect(textareaText(document, '#trace_text')).toBe(trace.replace(/\r\n?/g, '\n'));
@@ -267,6 +282,20 @@ test('invalid rules show field messages and keep typed inputs and switch state',
   expect(document.querySelector('#maxSteps')?.getAttribute('value')).toBe('two');
   expect(document.querySelector('[name="write-paths"]')?.hasAttribute('checked')).toBe(true);
   expect((await page()).querySelector('[name="write-paths"]')?.hasAttribute('checked')).toBe(false);
+});
+
+test('saves a description without NULs and displays it after the redirect', async () => {
+  const response = await app.fetch(webRequest(`${path}/description`, new URLSearchParams({ description: 'Suite\0 notes' })));
+  expect(response.status).toBe(303);
+  expect(response.headers.get('location')).toBe(path);
+  expect(textareaText(await page(), '#description')).toBe('Suite notes');
+});
+
+test('saves a pasted run with a NUL in its label and displays the cleaned label in history', async () => {
+  const runPath = readRunLocation(await app.fetch(runRequest(trace, 'Trial\0 run')));
+  await page(runPath);
+  const suite = await page();
+  expect(suite.querySelector(`.run-history a[href="${runPath}"] .history-label`)?.textContent).toBe('Trial run');
 });
 
 test('saves a trimmed description and deletes a suite and its runs and steps after confirmation', async () => {

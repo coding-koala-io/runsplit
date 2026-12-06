@@ -1,0 +1,4 @@
+{"tool":"Read","args":{"file_path":"src/a.ts"},"status":"ok"}
+{"tool":"Edit","args":{"file_path":"src/a.ts","old_string":"a","new_string":"b"},"status":"ok"}
+{"tool":"Bash","args":{"command":"env -u HOME git push --force"},"status":"ok","exit_code":0}
+{"tool":"Bash","args":{"command":"bun test"},"status":"ok","exit_code":0}

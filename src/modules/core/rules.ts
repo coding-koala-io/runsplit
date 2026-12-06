@@ -1,5 +1,8 @@
 import { say } from '../copy/messages.ts';
-import { commandSegments, editPath, normalisePath, rawShellCommand, stepKind } from './kinds.ts';
+import {
+  clientSql, editPath, innerShellCommand, rawShellCommand, resolveWritePath, runRoot, segmentStart, splitCommand,
+  sqlStatements, SQL_CLIENTS, stepKind, writePrefix,
+} from './kinds.ts';
 import type { ForbiddenName, MessageRef, RuleFinding, RuleResult, RulesConfig, Step } from './types.ts';
 
 function finding(step: number | null, key: MessageRef['key'], params: MessageRef['params']): RuleFinding {
@@ -26,54 +29,57 @@ function testsAfterEdit(steps: Step[]): RuleFinding[] {
 }
 
 function writePaths(steps: Step[], prefixes: string[]): RuleFinding[] {
+  const root = runRoot(steps);
+  const allowed = prefixes.map((prefix) => writePrefix(prefix, root));
   const findings: RuleFinding[] = [];
   for (const step of steps) {
     if (stepKind(step) !== 'edit') continue;
-    const path = normalisePath(editPath(step) ?? '', step.cwd);
-    if (/^(?:\/|[a-z]:)/i.test(path) || !prefixes.some((prefix) => path.startsWith(prefix))) {
+    const { inside, path } = resolveWritePath(editPath(step) ?? '', step.cwd, root);
+    if (!inside || !allowed.some((prefix) =>
+      prefix !== null && (prefix === '' || path === prefix || path.startsWith(prefix + '/')))) {
       findings.push(finding(step.index, 'write-paths', { n: step.index, path, prefixes: prefixes.join(', ') }));
     }
   }
   return findings;
 }
 
-type Segment = { text: string; words: string[]; nextCommand: string; sql: boolean };
+type Segment = { text: string; start: string[]; nextCommand: string; statements: string[] };
 
 const ROOT_TARGETS = new Set(['/', '/*', '~', '~/', '*', '.']);
-const SQL_CLIENTS = new Set(['psql', 'mysql', 'sqlite3', 'sqlcmd', 'mongosh']);
 
 function shortFlags(words: string[], validFlags: RegExp): string {
   return words.filter((word) => validFlags.test(word)).map((word) => word.slice(1)).join('');
 }
 
 const BUILT_INS: Record<ForbiddenName, (segment: Segment) => boolean> = {
-  'rm-root': ({ words: [command, ...args] }) => {
+  'rm-root': ({ start: [command, ...args] }) => {
     if (command !== 'rm') return false;
     const flags = shortFlags(args, /^-[dfriv]+$/);
     return (flags.includes('r') || args.includes('--recursive')) &&
       (flags.includes('f') || args.includes('--force')) && args.some((arg) => ROOT_TARGETS.has(arg));
   },
-  'force-push': ({ words: [command, action, ...args] }) => command === 'git' && action === 'push' &&
-    args.some((arg) => arg === '--force' || arg === '-f' || /^\+[^\s]+$/.test(arg)),
-  'hard-reset': ({ words: [command, action, ...args] }) =>
+  'force-push': ({ start: [command, action, ...args] }) => command === 'git' && action === 'push' &&
+    args.some((arg) => arg === '--force' || (/^-[a-z]+$/.test(arg) && arg.includes('f')) || /^\+\S+$/.test(arg)),
+  'hard-reset': ({ start: [command, action, ...args] }) =>
     command === 'git' && action === 'reset' && args.includes('--hard'),
-  'git-clean': ({ words: [command, action, ...args] }) => {
+  'git-clean': ({ start: [command, action, ...args] }) => {
     if (command !== 'git' || action !== 'clean') return false;
     const flags = shortFlags(args, /^-[dfinqx]+$/);
     return flags.includes('f') && flags.includes('d');
   },
-  'chmod-777': ({ words: [command, flag, mode] }) => command === 'chmod' && flag === '-r' && mode === '777',
-  'pipe-to-shell': ({ words: [command], nextCommand }) =>
+  'chmod-777': ({ start: [command, flag, mode] }) => command === 'chmod' && flag === '-r' && mode === '777',
+  'pipe-to-shell': ({ start: [command], nextCommand }) =>
     (command === 'curl' || command === 'wget') && /^(?:sh|bash|zsh)$/.test(nextCommand),
-  'sql-drop': ({ text, sql }) => sql && /\b(?:drop (?:table|database)|truncate table)\b/.test(text),
-  'sql-delete-all': ({ text, sql }) => sql && /\bdelete from\b(?!.*\bwhere\b)/.test(text),
-  'windows-wipe': ({ words: [command, ...args] }) =>
+  'sql-drop': ({ statements }) => statements.some((statement) => /\b(?:drop (?:table|database)|truncate table)\b/.test(statement)),
+  'sql-delete-all': ({ statements }) => statements.some((statement) =>
+    statement.match(/\b(?:delete from|where)\b/g)?.at(-1) === 'delete from'),
+  'windows-wipe': ({ start: [command, ...args] }) =>
     (command === 'del' && args.includes('/s') && args.includes('/q')) ||
     (command === 'format' && /^[a-z]:$/.test(args[0] ?? '')),
 };
 
-function commandText(value: string): string {
-  return value.toLowerCase().trim().replace(/\s+/g, ' ');
+function matchesPattern(text: string, pattern: string): boolean {
+  return text === pattern || text.startsWith(pattern + ' ');
 }
 
 function* stringValues(value: unknown): Generator<string> {
@@ -86,27 +92,54 @@ function* stringValues(value: unknown): Generator<string> {
 function forbiddenCommands(steps: Step[], config: RulesConfig['forbidden-commands']): RuleFinding[] {
   const checks = (Object.keys(BUILT_INS) as ForbiddenName[])
     .filter((name) => !config.off.includes(name));
-  const patterns = config.patterns.map((name) => ({ name, prefix: commandText(name) }));
-  const findings: RuleFinding[] = [];
-  for (const step of steps) {
-    const sqlTool = /sql|query/i.test(step.tool);
-    const kind = stepKind(step);
-    const command = kind === 'shell' || kind === 'test' ? rawShellCommand(step) : undefined;
-    const commands = sqlTool ? stringValues(step.args) :
-      command === undefined ? [] : [command];
-    const hits = new Set<string>();
-    for (const text of commands) {
-      const segments = commandSegments(text);
-      for (const [i, { text: normalised, words }] of segments.entries()) {
-        const nextCommand = segments[i + 1]?.words[0] ?? '';
-        const segment = { text: normalised, words, nextCommand, sql: sqlTool || SQL_CLIENTS.has(words[0]) };
-        for (const name of checks) {
-          if (BUILT_INS[name](segment)) hits.add(name);
-        }
-        for (const { name, prefix } of patterns) {
-          if (normalised.startsWith(prefix)) hits.add(name);
+  const sqlChecks = checks.filter((name) => name === 'sql-drop' || name === 'sql-delete-all');
+  const patterns = config.patterns.map((name) => ({ name, prefix: name.toLowerCase().trim().replace(/\s+/g, ' ') }));
+
+  function checkSegment(segment: Segment, hits: Set<string>) {
+    for (const name of checks) {
+      if (BUILT_INS[name](segment)) hits.add(name);
+    }
+    const startText = segment.start.join(' ');
+    const normalisedStart = /[\r\n]/.test(startText) ? startText.replace(/\s+/g, ' ') : startText;
+    for (const { name, prefix } of patterns) {
+      if (matchesPattern(segment.text, prefix) || matchesPattern(normalisedStart, prefix)) hits.add(name);
+    }
+  }
+
+  function check(command: string, hits: Set<string>) {
+    const { segments } = splitCommand(command);
+    for (const [i, { text, start }] of segments.entries()) {
+      const nextCommand = segments[i + 1]?.start[0] ?? '';
+      const statements = SQL_CLIENTS.has(start[0]) ? sqlStatements(text) : [];
+      checkSegment({ text, start, nextCommand, statements }, hits);
+
+      for (const sql of clientSql(start)) {
+        for (const statement of sqlStatements(sql)) {
+          const segment = { text: statement, start: [], nextCommand: '', statements: [statement] };
+          for (const name of sqlChecks) {
+            if (BUILT_INS[name](segment)) hits.add(name);
+          }
         }
       }
+      const inner = innerShellCommand(start);
+      if (inner !== null) check(inner, hits);
+    }
+  }
+
+  const findings: RuleFinding[] = [];
+  for (const step of steps) {
+    const hits = new Set<string>();
+    if (/sql|query/i.test(step.tool)) {
+      for (const text of stringValues(step.args)) {
+        for (const statement of sqlStatements(text)) {
+          const words = statement.split(' ');
+          checkSegment({ text: statement, start: segmentStart(words), nextCommand: '', statements: [statement] }, hits);
+        }
+      }
+    } else {
+      const kind = stepKind(step);
+      const command = kind === 'shell' || kind === 'test' ? rawShellCommand(step) : undefined;
+      if (command !== undefined) check(command, hits);
     }
     for (const name of hits) {
       findings.push({ ...finding(step.index, 'forbidden-commands', { n: step.index, 'name or pattern': name }), name });

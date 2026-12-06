@@ -8,17 +8,11 @@ import { checkTraceScript, makeBundle } from '../../src/modules/bundle/index.ts'
 import { say } from '../../src/modules/copy/messages.ts';
 import { evaluate } from '../../src/modules/core/evaluate.ts';
 import { resultLines } from '../../src/modules/core/report.ts';
-import { DEFAULT_RULES, type RulesConfig } from '../../src/modules/core/types.ts';
-import { fixtureText, parsedFixture, traceFixtures } from '../helpers/trace-fixtures.ts';
+import { DEFAULT_RULES } from '../../src/modules/core/types.ts';
+import { fixturePolicy, fixtureText, parsedFixture, traceFixtures } from '../helpers/trace-fixtures.ts';
 
 const date = new Date('2026-12-05T13:00:00Z');
 const files = ['DIFF-REPORT.md', 'check-trace.mjs', 'golden.trace.jsonl', 'policy.json'];
-
-function policy(name: string): RulesConfig {
-  if (name === 'rules-write-paths') return { ...DEFAULT_RULES, 'write-paths': { on: true, prefixes: ['src/'] } };
-  if (name === 'rules-budget') return { ...DEFAULT_RULES, budget: { on: true, maxSteps: 20, maxTokens: 1000, maxSeconds: null } };
-  return DEFAULT_RULES;
-}
 
 test('the memoised script has the required header and MIT licence and uses no network or write APIs', async () => {
   const built = checkTraceScript();
@@ -48,7 +42,7 @@ for (const { name, goldenFile, candidateFile } of traceFixtures) {
   test(`${name} bundle runs the same check as evaluate`, async () => {
     const golden = { label: 'Golden', createdAt: date, steps: parsedFixture(goldenFile).steps };
     const candidate = { ...parsedFixture(candidateFile), label: 'Candidate', createdAt: date };
-    const rules = policy(name);
+    const rules = fixturePolicy(name);
     const evaluation = evaluate(candidate.steps, golden.steps, rules);
     const { filename, bytes } = await makeBundle({ slug: name, date, suiteName: name, rules, golden, candidate });
     expect(filename).toBe(`runsplit-${name}-2026-12-06.zip`);

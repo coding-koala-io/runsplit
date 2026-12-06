@@ -45,7 +45,7 @@ export function createApp(ctx: AppContext, startup: Array<(ctx: AppContext) => P
 
   async function respond(req: Request, path: string): Promise<Response> {
     if (path === '/static' || path.startsWith('/static/')) {
-      const asset = req.method === 'GET' ? await staticResponse(path) : undefined;
+      const asset = req.method === 'GET' || req.method === 'HEAD' ? await staticResponse(path) : undefined;
       return asset ?? messagePage(ctx, 404, 'not-found-title', 'not-found-message');
     }
 
@@ -55,7 +55,7 @@ export function createApp(ctx: AppContext, startup: Array<(ctx: AppContext) => P
       return errorResponse(ctx, path, 'db-down');
     }
 
-    const match = matchRoute(req.method, path);
+    const match = matchRoute(req.method === 'HEAD' ? 'GET' : req.method, path);
     if (!match) return messagePage(ctx, 404, 'not-found-title', 'not-found-message');
     return match.route.handle(req, ctx, match.params);
   }
@@ -65,7 +65,7 @@ export function createApp(ctx: AppContext, startup: Array<(ctx: AppContext) => P
     const head = req.method === 'HEAD';
     let response: Response;
     try {
-      response = await respond(head ? new Request(req, { method: 'GET' }) : req, path);
+      response = await respond(req, path);
     } catch (error) {
       const kind = error instanceof DatabaseUnavailable ? 'db-down' : 'server-error';
       ctx.log.event(kind);

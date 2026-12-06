@@ -86,6 +86,7 @@ test('points to the first path difference and marks both path arguments in place
   );
   expect(document.querySelector('main')?.textContent).toContain(say('comparison-warning'));
   expect(document.querySelector('details summary')?.textContent).toBe('How RunSplit checks this run');
+  expect(document.querySelector('.run-paired')).not.toBeNull();
   expect([...document.querySelectorAll('.run-tabs label')].map((node) => node.textContent.trim())).toEqual(['Golden run', 'This run']);
 });
 
@@ -265,6 +266,10 @@ test('retains the stored first difference when its reference is deleted', async 
   const deleted = await app.fetch(webRequest(`${golden.path}/delete`, ''));
   expect(deleted.status).toBe(303);
   const document = await page(candidate.path);
+  expect(document.querySelector('.run-paired')).toBeNull();
+  expect(document.querySelector('#run-tab-golden')).toBeNull();
+  expect(document.querySelector('.run-tabs')).toBeNull();
+  expect(document.querySelector('.run-cell--golden')).toBeNull();
   expect(document.querySelector('.first-difference h2')?.textContent).toBe('First difference: golden run step 9, test missing');
   expect(document.querySelector('#step-g-9')?.textContent).toBe('The reference run was deleted.');
 });
@@ -286,7 +291,7 @@ test('rejects a run from another suite, a missing suite and an out-of-range ID',
   }
 });
 
-test('downloads the four bundle files and records completion and one usage event', async () => {
+test('serves bundle headers on HEAD and records completion and one usage event on GET', async () => {
   const { candidate } = await pair('pair-path');
   const marker = 'docs/replacement.md';
   const replacement = await save(JSON.stringify({ tool: 'Read', args: { path: marker } }), 'New reference');
@@ -296,17 +301,30 @@ test('downloads the four bundle files and records completion and one usage event
   expect(before.querySelector('.next-actions li:nth-child(3) .next-action-heading')?.textContent).toBe('3.');
   expect(before.querySelector('.first-difference h2')?.textContent).toBe('First difference: step 6, path changed');
 
-  const response = await app.fetch(webRequest(`${candidate.path}/bundle.zip`));
+  const bundleRequest = webRequest(`${candidate.path}/bundle.zip`);
+  const runBefore = await store.getRun(suite.id, candidate.run.id);
+  const bundleUsage = () => store.queryText("SELECT event FROM usage WHERE suite_number = $1 AND event = 'bundle'", [suite.id]);
+
+  const head = await app.fetch(new Request(bundleRequest, { method: 'HEAD' }));
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe('');
+  expect((await store.findSuiteBySlug(suite.slug))?.bundleDownloaded).toBe(false);
+  expect(await store.getRun(suite.id, candidate.run.id)).toEqual(runBefore);
+  expect(await bundleUsage()).toEqual([]);
+
+  const response = await app.fetch(bundleRequest);
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toBe('application/zip');
   expect(response.headers.get('content-disposition')).toBe(`attachment; filename="runsplit-${suite.slug}-2041-01-02.zip"`);
+  expect(head.headers.get('content-type')).toBe(response.headers.get('content-type'));
+  expect(head.headers.get('content-disposition')).toBe(response.headers.get('content-disposition'));
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
   expect(Object.keys(files).sort()).toEqual(['DIFF-REPORT.md', 'check-trace.mjs', 'golden.trace.jsonl', 'policy.json']);
   expect(strFromU8(files['golden.trace.jsonl'])).toContain(marker);
   const after = await page(candidate.path);
   expect(after.querySelector('.next-actions li:nth-child(3) .next-action-heading')?.textContent).toBe('3. Done');
-  expect(await store.queryText("SELECT event FROM usage WHERE suite_number = $1 AND event = 'bundle'", [suite.id]))
-    .toEqual([{ event: 'bundle' }]);
+  expect((await store.findSuiteBySlug(suite.slug))?.bundleDownloaded).toBe(true);
+  expect(await bundleUsage()).toEqual([{ event: 'bundle' }]);
 });
 
 test('uses the error pages when the bundle fails or the database is unavailable', async () => {

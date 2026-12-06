@@ -1,0 +1,4 @@
+{"tool":"Read","args":{"file_path":"src/a.ts"},"status":"ok"}
+{"tool":"Edit","args":{"file_path":"src/a.ts","old_string":"a","new_string":"b"},"status":"ok"}
+{"tool":"SqlQuery","args":{"query":"DELETE FROM x WHERE id=1; DELETE FROM y"},"status":"ok"}
+{"tool":"Bash","args":{"command":"bun test"},"status":"ok","exit_code":0}

@@ -48,7 +48,7 @@ const failedUsage = (edgeCase: string) => ({
 test('suite names are validated, slugs are unique, and deletion removes trace content', async () => {
   expect(slugify('  Pick / a Suite!  ')).toBe('pick-a-suite');
   expect(slugify('!?')).toBe('suite');
-  for (const name of [' ', 'x'.repeat(81)]) {
+  for (const name of [' ', '\0', 'x'.repeat(81)]) {
     expect(await createSuite(store, { name })).toEqual({ ok: false, field: 'name', message: say('suite-name-invalid') });
   }
   const first = await createSuite(store, { name: `  ${slug}  ` });
@@ -64,6 +64,22 @@ test('suite names are validated, slugs are unique, and deletion removes trace co
   expect(await searchEveryColumn(store, marker)).toEqual([]);
   expect(await loadRunView(store, slug, run.id)).toBeNull();
   expect(await runUsageFrom(first.suite.id)).toBe(true);
+});
+
+test('removes NULs from stored suite text and run labels', async () => {
+  const created = await createSuite(store, { name: 'Ab\0c', description: 'x\0y' });
+  if (!created.ok) throw new Error(created.message);
+  try {
+    expect(created.suite.slug).toBe('abc');
+    expect(await store.findSuiteBySlug('abc')).toMatchObject({ name: 'Abc', description: 'xy' });
+    expect(await updateDescription(store, 'abc', '\0new\0 notes\0')).toBe(true);
+    expect((await store.findSuiteBySlug('abc'))?.description).toBe('new notes');
+
+    const { run } = await saved(referenceText, { slug: 'abc', label: 'v\x001' });
+    expect((await store.getRun(created.suite.id, run.id))?.label).toBe('v1');
+  } finally {
+    await store.deleteSuite(created.suite.id);
+  }
 });
 
 async function runUsageFrom(suiteId: number): Promise<boolean> {
@@ -224,7 +240,7 @@ test('label lengths are checked after trimming, and trace and label redactions a
   expect(run.label).toBe('[email hidden]');
   expect(run.hidden).toEqual({ secrets: 0, emails: 2, phones: 0 });
   expect((await loadRunView(store, slug, run.id))?.steps[0].args.path).toBe('[email hidden]');
-  expect((await saved(referenceText, { label: `  ${'x'.repeat(80)}  ` })).run.label).toHaveLength(80);
+  expect((await saved(referenceText, { label: `\0  ${'x'.repeat(80)}  \0` })).run.label).toBe('x'.repeat(80));
 });
 
 test('cut, skipped-line and no-step notices are available when adding and viewing runs', async () => {

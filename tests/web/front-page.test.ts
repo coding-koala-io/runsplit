@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { parseHTML } from 'linkedom';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { readConfig } from '../../src/modules/config/index.ts';
 import { demoStrip, seedDemo } from '../../src/modules/demo/index.ts';
 import { DatabaseUnavailable, type Store } from '../../src/modules/store/index.ts';
@@ -20,8 +22,9 @@ let store: Store;
 let app: ReturnType<typeof createApp>;
 
 beforeAll(async () => {
+  const settings = parseEnv(readFileSync(new URL('../../.env.example', import.meta.url), 'utf8'));
+  const config = readConfig(settings);
   store = await freshStore({ reusePreparedSchema: true });
-  const config = readConfig({ CONTACT_EMAIL: 'hello@codingkoala.io' });
   app = createApp({ ...webContext(store, () => at), config });
   await app.ready();
 });
@@ -151,6 +154,25 @@ test('suite creation retains invalid names and redirects to the new suite', asyn
     expect(await store.findSuiteBySlug(name)).toMatchObject({ name, slug: name, description: '' });
   } finally {
     const suite = await store.findSuiteBySlug(name);
+    if (suite) await store.deleteSuite(suite.id);
+  }
+});
+
+test('suite creation removes NULs from names and rejects a NUL-only name', async () => {
+  const id = crypto.randomUUID();
+  const slug = `front-suite-${id}`;
+  const request = (name: string) => webRequest('/suites', new URLSearchParams({ name }));
+  const invalid = await page(await app.fetch(request('\0')), 422);
+  expect(invalid.querySelector('#name-error')?.textContent).toBe('Error: Give the suite a name of 1 to 80 characters.');
+
+  try {
+    const created = await app.fetch(request(`front-su\0ite-${id}`));
+    expect(created.status).toBe(303);
+    expect(created.headers.get('location')).toBe(`/suites/${slug}`);
+    const suite = await page(await app.fetch(webRequest(`/suites/${slug}`)));
+    expect(suite.querySelector('main h1')?.textContent).toBe(slug);
+  } finally {
+    const suite = await store.findSuiteBySlug(slug);
     if (suite) await store.deleteSuite(suite.id);
   }
 });

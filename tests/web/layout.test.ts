@@ -195,14 +195,19 @@ test('escapes HTML and trace text, and renders accessible form feedback', () => 
   expect(redirect('/terms').headers.get('Location')).toBe('/terms');
 });
 
+function themeStorage(saved: Map<string, string>) {
+  return {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => { saved.set(key, value); },
+    removeItem: (key: string) => { saved.delete(key); },
+  };
+}
+
 test('theme choice cycles through system, light and dark and persists across pages', async () => {
   const app = createApp(context());
   const js = await (await app.fetch(request('/static/app.js'))).text();
   const saved = new Map<string, string>();
-  const localStorage = {
-    getItem: (key: string) => saved.get(key) ?? null,
-    setItem: (key: string, value: string) => { saved.set(key, value); },
-  };
+  const localStorage = themeStorage(saved);
   const first = parseHTML(await (await app.fetch(request('/privacy'))).text());
   const toggle = first.document.querySelector('[data-theme-switch]')!;
   expect(toggle.hasAttribute('hidden')).toBe(true);
@@ -214,7 +219,7 @@ test('theme choice cycles through system, light and dark and persists across pag
   expect(first.document.documentElement.dataset.theme).toBe('light');
   toggle.dispatchEvent(new first.window.Event('click'));
   expect(toggle.textContent).toBe('Theme: Dark');
-  expect(saved.get('tracegate-theme')).toBe('dark');
+  expect(saved.get('runsplit-theme')).toBe('dark');
 
   const next = parseHTML(await (await app.fetch(request('/terms'))).text());
   runInNewContext(js, { document: next.document, localStorage });
@@ -224,5 +229,22 @@ test('theme choice cycles through system, light and dark and persists across pag
   expect(nextToggle.textContent).toBe('Theme: Dark');
   nextToggle.dispatchEvent(new next.window.Event('click'));
   expect(next.document.documentElement.dataset.theme).toBe('system');
-  expect(saved.get('tracegate-theme')).toBe('system');
+  expect(saved.get('runsplit-theme')).toBe('system');
+});
+
+test('moves a saved theme to the RunSplit key and keeps it across pages', async () => {
+  const app = createApp(context());
+  const js = await (await app.fetch(request('/static/app.js'))).text();
+  const saved = new Map([['tracegate-theme', 'dark']]);
+  const localStorage = themeStorage(saved);
+
+  const first = parseHTML(await (await app.fetch(request('/privacy'))).text());
+  runInNewContext(js, { document: first.document, localStorage });
+  expect(first.document.documentElement.dataset.theme).toBe('dark');
+  expect(saved.get('runsplit-theme')).toBe('dark');
+  expect(saved.has('tracegate-theme')).toBe(false);
+
+  const next = parseHTML(await (await app.fetch(request('/terms'))).text());
+  runInNewContext(js, { document: next.document, localStorage });
+  expect(next.document.documentElement.dataset.theme).toBe('dark');
 });

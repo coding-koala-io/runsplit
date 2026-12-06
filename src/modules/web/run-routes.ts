@@ -129,7 +129,7 @@ function runTracks(view: RunView, byStep: Map<number, string[]>): string {
   const { comparison } = view.evaluation;
   const first = comparison?.first ?? null;
   const rows: AlignedRow[] = comparison?.rows ?? view.steps.map((candidate) => ({ golden: null, candidate, difference: null }));
-  const paired = comparison !== null || view.golden !== null;
+  const paired = view.golden !== null;
   const fork = first ? rows.findIndex((row) => row.difference === first || row[first.side]?.index === first.step) : -1;
   const markup = rows.map((row, index) => {
     const difference = row.difference ?? (index === fork ? first : null);
@@ -205,7 +205,7 @@ const showRun: Route['handle'] = async (req, ctx, { slug, runId }) => {
   return view ? renderRun(ctx, view, new URL(req.url).searchParams.has('first-difference')) : notFound(ctx);
 };
 
-const downloadBundle: Route['handle'] = async (_req, ctx, { slug, runId }) => {
+const downloadBundle: Route['handle'] = async (req, ctx, { slug, runId }) => {
   const id = parseId(runId);
   const { store } = ctx;
   const view = id === null ? null : await loadRunView(store, slug, id);
@@ -226,7 +226,7 @@ const downloadBundle: Route['handle'] = async (_req, ctx, { slug, runId }) => {
     golden: { label: golden.label, createdAt: golden.createdAt, steps: goldenSteps },
     candidate: { label: run.label, createdAt: run.createdAt, steps, hidden: run.hidden },
   });
-  await recordBundleDownload(store, suite, now);
+  if (req.method !== 'HEAD') await recordBundleDownload(store, suite, now);
   return new Response(new Uint8Array(bytes), { headers: {
     'Content-Type': 'application/zip',
     'Content-Disposition': `attachment; filename="${filename}"`,

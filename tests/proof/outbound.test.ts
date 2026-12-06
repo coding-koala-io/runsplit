@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test';
 import { parseHTML } from 'linkedom';
-import { origin } from '../helpers/test-web.ts';
-import { demoApp, demoPaths, page, withIsolatedStore } from './helpers.ts';
+import { DatabaseUnavailable, type Store } from '../../src/modules/store/index.ts';
+import { createApp } from '../../src/server.ts';
+import { origin, webContext } from '../helpers/test-web.ts';
+import { demoApp, demoPaths, page, proofDate, request, withIsolatedStore } from './helpers.ts';
 
 const contactEmail = 'hello@codingkoala.io';
 const mailto = `mailto:${contactEmail}`;
@@ -70,8 +72,30 @@ test('P9.3 page sources allow same-site URLs and configured contact links only',
   await app.ready();
   const { suitePath, runPath } = await demoPaths(store);
 
-  for (const [path, status] of [
+  for (const [path, status, body] of [
     ['/', 200], [suitePath, 200], [runPath, 200], ['/privacy', 200], ['/terms', 200],
     [`${suitePath}/delete`, 200], ['/outbound-proof-missing', 404],
-  ] as const) checkPage(path, await page(app, path, status));
+    [`${suitePath}/rules`, 422, new URLSearchParams({ budget: 'on', maxSteps: 'abc' })],
+  ] as const) {
+    const response = await request(app, path, status, body);
+    checkPage(path, parseHTML(await response.text()));
+  }
 }));
+
+test('P9.3 checks GET / at 503 and the static assets at 200', async () => {
+  const migrate: Store['migrate'] = async () => { throw new DatabaseUnavailable(); };
+  const app = createApp(webContext({ migrate } as Store, () => proofDate));
+  checkPage('/', await page(app, '/', 503));
+
+  for (const path of ['/static/app.css', '/static/tokens.css', '/static/app.js']) {
+    const source = await (await request(app, path, 200)).text();
+    expect(source, path).not.toMatch(blockedSource);
+    if (!path.endsWith('.css')) continue;
+    for (const [, doubleQuoted, singleQuoted, unquoted] of source.matchAll(styleUrl)) {
+      const target = (doubleQuoted ?? singleQuoted ?? unquoted).trim();
+      const url = URL.parse(target, origin);
+      expect(target.startsWith('/static/') && url?.origin === origin && url.pathname.startsWith('/static/'),
+        `${path} url(${target})`).toBe(true);
+    }
+  }
+});

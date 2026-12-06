@@ -33,6 +33,10 @@ export type SuiteView = {
 const slugRetries = 20;
 const dayMs = 24 * 60 * 60 * 1000;
 
+function withoutNul(text: string): string {
+  return text.replaceAll('\0', '');
+}
+
 export function slugify(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'suite';
 }
@@ -41,12 +45,13 @@ export async function createSuite(
   store: Store,
   input: { name: string; description?: string; isDemo?: boolean; rules?: RulesConfig },
 ): Promise<{ ok: true; suite: SuiteRow } | { ok: false; field: 'name'; message: string }> {
-  const name = input.name.trim();
+  const name = withoutNul(input.name).trim();
   if (!name || name.length > 80) return { ok: false, field: 'name', message: say('suite-name-invalid') };
 
   const base = slugify(name);
   const taken = new Set(await store.slugsStartingWith(base));
-  const { description = '', isDemo = false, rules = DEFAULT_RULES } = input;
+  const { isDemo = false, rules = DEFAULT_RULES } = input;
+  const description = withoutNul(input.description ?? '');
   let suffix = 1;
   let slug = base;
   for (let attempt = 0; ; attempt++) {
@@ -89,7 +94,7 @@ export async function addRun(
   input: { slug: string; text: string; label?: string; channel: Channel },
   now = new Date(),
 ): Promise<AddRunOutcome> {
-  const label = input.label?.trim() ?? '';
+  const label = withoutNul(input.label ?? '').trim();
   if (label.length > 80) return { ok: false, edgeCase: 'label-too-long', message: say('label-too-long') };
 
   try {
@@ -217,7 +222,7 @@ export async function deleteSuite(store: Store, slug: string): Promise<boolean> 
 export async function updateDescription(store: Store, slug: string, text: string): Promise<boolean> {
   const suite = await store.findSuiteBySlug(slug);
   if (!suite) return false;
-  await store.updateDescription(suite.id, text);
+  await store.updateDescription(suite.id, withoutNul(text));
   return true;
 }
 
