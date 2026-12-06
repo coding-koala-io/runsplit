@@ -1,7 +1,7 @@
-# TraceGate
+# RunSplit
 
-TraceGate (Coding Koalas) keeps named suites of agent runs with one golden run each. Every new run, from the
-web form, the API or the command line, is compared with the golden run: TraceGate shows the first step where the
+RunSplit (Coding Koalas) keeps named suites of agent runs with one golden run each. Every new run, from the
+web form, the API or the command line, is compared with the golden run: RunSplit shows the first step where the
 two runs differ and why, the two runs side by side, the result of the suite's side-effect rules, PASS or FAIL,
 and a CI bundle that runs the same check offline. No account, no model calls. Story: HQ #4344.
 
